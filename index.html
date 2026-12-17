@@ -699,11 +699,10 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
       setLoginMsg("登记服务暂时不可用，请稍后再试", true);
       return;
     }
-    sb.from("subscribers").upsert(
-      { email: email, theme: state.theme, relation: state.relation },
-      { onConflict: "email", ignoreDuplicates: true }
+    sb.from("subscribers").insert(
+      { email: email, theme: state.theme, relation: state.relation }
     ).then(function (res) {
-      if (res && res.error) {
+      if (res && res.error && res.error.code !== "23505") {
         setLoginMsg("登记失败：" + (res.error.message || "请稍后再试"), true);
         return;
       }
