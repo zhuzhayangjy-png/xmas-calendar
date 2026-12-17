@@ -325,6 +325,31 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 .floaties span{position:absolute;opacity:.2;filter:drop-shadow(0 0 8px var(--glow));animation:floaty 14s ease-in-out infinite}
 @keyframes floaty{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-26px) rotate(9deg)}}
 
+/* 门上的数字：换成 Cinzel 字体 + 金箔渐变 + 细线装饰 */
+@font-face{font-family:"XmasDisplay";src:url("vendor/cinzel-700.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"XmasDisplay";src:url("vendor/cinzel-600.woff2") format("woff2");font-weight:600;font-display:swap}
+.door .num{
+  font-family:"XmasDisplay",Georgia,"Times New Roman",serif;
+  font-size:30px;font-weight:700;line-height:1;letter-spacing:.02em;
+  background:linear-gradient(180deg,var(--accent-2) 0%,var(--accent) 55%,var(--accent-2) 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:none;
+  filter:drop-shadow(0 0 9px var(--glow)) drop-shadow(0 1px 0 rgba(0,0,0,.22));
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.door .num::after{
+  content:"";display:block;width:22px;height:1px;border-radius:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.8;
+}
+.door.locked .num{filter:none}
+.eyebrow{font-family:"XmasDisplay",Georgia,serif;font-weight:600}
+.cell b{font-family:"XmasDisplay",Georgia,serif;font-weight:600}
+.step{font-family:"XmasDisplay",Georgia,serif}
+
+@media (max-width:420px){
+  .door .num{font-size:25px}
+}
+
 @media (max-width:420px){
   .wrap{padding:36px 14px 34px}
   .cell{min-width:54px}
