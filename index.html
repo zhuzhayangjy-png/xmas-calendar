@@ -163,6 +163,7 @@ html[data-theme="warm"] .opt-sub{color:rgba(58,36,21,.55)}
 .foot{text-align:center;margin:30px 0 0;font-size:11px;letter-spacing:.26em;color:var(--muted)}
 .hint{text-align:center;margin:10px 0 0;font-size:11px;letter-spacing:.16em;color:var(--muted);animation:hintPulse 2.4s ease-in-out infinite}
 @keyframes hintPulse{0%,100%{opacity:.55}50%{opacity:1}}
+.nowplaying{text-align:center;margin:6px 0 0;font-size:10px;letter-spacing:.12em;color:var(--muted)}
 .credit{text-align:center;margin:20px 0 0;font-size:10px;letter-spacing:.03em;line-height:1.9;color:var(--muted)}
 .credit a{color:var(--accent);text-underline-offset:2px}
 html[data-theme="warm"] .foot, html[data-theme="warm"] .eyebrow{opacity:.9}
@@ -356,6 +357,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     <p class="sub">选一个场景，再选一种搭配</p>
     <div class="lights" id="lights" aria-hidden="true"></div>
     <p class="hint" id="musicHint">♪ 点一下页面，音乐响起来</p>
+    <p class="nowplaying" aria-live="polite"></p>
 
     <div class="picker">
       <div class="picker-title"><span class="step">01</span><span>场景</span></div>
@@ -383,6 +385,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
       <h1>圣诞倒数日历</h1>
       <p class="sub" id="calSub">给 情侣 · 圣诞红</p>
       <div class="lights" id="lights2" aria-hidden="true"></div>
+      <p class="nowplaying" aria-live="polite"></p>
       <div class="count" id="count" aria-live="polite">
         <div class="cell"><b id="cd-d">-</b><span>天</span></div>
         <div class="cell"><b id="cd-h">-</b><span>时</span></div>
@@ -396,7 +399,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     <p class="foot">点一扇门，拆一件礼物</p>
   </section>
 
-  <p class="credit">音乐：Kevin MacLeod · Jingle Bells / We Wish You a Merry Christmas / Deck the Halls / Silent Night · incompetech.com · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · 已裁切循环</p>
+  <p class="credit">音乐：Kevin MacLeod（incompetech.com）· Jingle Bells / We Wish You a Merry Christmas / Deck the Halls / Silent Night / Angels We Have Heard on High / O Little Town of Bethlehem / It Came Upon a Midnight Clear / O Holy Night / Dance of the Sugar Plum Fairy / What Child Is This · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · 已裁切循环</p>
 </main>
 
 <div class="modal" id="giftModal" hidden>
@@ -626,6 +629,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
         applyTheme();
         saveState();
         syncOptionStates();
+        updateNowPlaying();
         if (!state.muted) startMusic();
       });
       themeBox.appendChild(b);
@@ -644,6 +648,8 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
         state.relation = key;
         saveState();
         syncOptionStates();
+        updateNowPlaying();
+        if (!state.muted) startMusic();
       });
       relBox.appendChild(b);
     });
@@ -1103,12 +1109,20 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   /* ============================================================
      BGM：真实圣诞音乐（Kevin MacLeod，CC BY 4.0）
      ============================================================ */
-  var BGM_TRACKS = {
-    red: "audio/jingle.mp3",
-    gold: "audio/wewish.mp3",
-    warm: "audio/deck.mp3",
-    blue: "audio/silent.mp3"
-  };
+  var BGM_LIST = [
+    { file: "audio/jingle.mp3", title: "Jingle Bells" },
+    { file: "audio/wewish.mp3", title: "We Wish You a Merry Christmas" },
+    { file: "audio/deck.mp3", title: "Deck the Halls" },
+    { file: "audio/silent.mp3", title: "Silent Night" },
+    { file: "audio/angels.mp3", title: "Angels We Have Heard on High" },
+    { file: "audio/bethlehem.mp3", title: "O Little Town of Bethlehem" },
+    { file: "audio/midnight.mp3", title: "It Came Upon a Midnight Clear" },
+    { file: "audio/holynight.mp3", title: "O Holy Night" },
+    { file: "audio/sugarplum.mp3", title: "Dance of the Sugar Plum Fairy" },
+    { file: "audio/whatchild.mp3", title: "What Child Is This" }
+  ];
+  var THEME_IDX = { red: 0, gold: 1, warm: 2, blue: 3 };
+  var REL_IDX = { couple: 0, family: 1, friend: 2, student: 3 };
   var bgmEl = null;
 
   function getBgm() {
@@ -1119,20 +1133,24 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
       bgmEl.volume = 0.55;
       bgmEl.addEventListener("playing", function () {
         updateMusicButton();
+        updateNowPlaying();
       });
     }
     return bgmEl;
   }
   function bgmTrack() {
-    return BGM_TRACKS[state.theme] || BGM_TRACKS.red;
+    var ti = THEME_IDX[state.theme], ri = REL_IDX[state.relation];
+    if (ti === undefined) ti = 0;
+    if (ri === undefined) ri = 0;
+    return BGM_LIST[(ti + ri * 4) % BGM_LIST.length];
   }
   function startMusic() {
     if (state.muted) return;
     var el = getBgm();
-    var src = bgmTrack();
-    if (el.dataset.src !== src) {
-      el.src = src;
-      el.dataset.src = src;
+    var track = bgmTrack();
+    if (el.dataset.track !== track.file) {
+      el.src = track.file;
+      el.dataset.track = track.file;
     }
     var p = el.play();
     if (p && p.catch) p.catch(function () {});
@@ -1157,6 +1175,15 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     }
     var hint = document.getElementById("musicHint");
     if (hint) hint.hidden = state.muted || (bgmEl && !bgmEl.paused);
+  }
+
+  function updateNowPlaying() {
+    var els = document.querySelectorAll(".nowplaying");
+    if (!els.length) return;
+    var t = bgmTrack();
+    var playing = bgmEl && !bgmEl.paused;
+    var text = (playing ? "♫ 正在播放 · " : "♫ 选好场景就放 · ") + t.title;
+    for (var i = 0; i < els.length; i++) els[i].textContent = text;
   }
 
   /* ============================================================
@@ -1263,6 +1290,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   if (!state.muted) startMusic();
   updateMusicButton();
+  updateNowPlaying();
 
   document.getElementById("giftClose").addEventListener("click", closeGift);
   giftModal.addEventListener("click", function (e) { if (e.target === giftModal) closeGift(); });
