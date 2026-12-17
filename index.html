@@ -383,7 +383,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     <header class="hero">
       <p class="eyebrow">ADVENT CALENDAR</p>
       <h1>圣诞倒数日历</h1>
-      <p class="sub" id="calSub">给 情侣 · 圣诞红</p>
+      <p class="sub" id="calSub">给 挚爱伴侣 · 圣诞红</p>
       <div class="lights" id="lights2" aria-hidden="true"></div>
       <p class="nowplaying" aria-live="polite"></p>
       <div class="count" id="count" aria-live="polite">
@@ -432,10 +432,10 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   var RELATION_ORDER = ["couple", "family", "friend", "student"];
   var RELATIONS = {
-    couple:  { name: "情侣",     sub: "给另一半",     icon: "💞" },
-    family:  { name: "亲子",     sub: "给宝贝和爸妈", icon: "🧸" },
-    friend:  { name: "友情",     sub: "给老朋友",     icon: "🥂" },
-    student: { name: "学生情谊", sub: "给同桌和室友", icon: "🎒" }
+    couple:  { name: "挚爱伴侣", sub: "给最爱的 TA",   icon: "💞" },
+    family:  { name: "欢乐家庭", sub: "给家人和宝贝", icon: "🧸" },
+    friend:  { name: "友谊长久", sub: "给老朋友",     icon: "🥂" },
+    student: { name: "同窗友谊", sub: "给同窗和室友", icon: "🎒" }
   };
 
   var QUOTES = {
@@ -1144,19 +1144,71 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     if (ri === undefined) ri = 0;
     return BGM_LIST[(ti + ri * 4) % BGM_LIST.length];
   }
+  var BGM_VOL = 0.55;
+  var bgmFadeTimer = null;
+  var pendingTrack = null;
+
+  function fadeBgmVolume(target, ms, done) {
+    if (!bgmEl) { if (done) done(); return; }
+    var el = bgmEl;
+    var start = el.volume;
+    var t0 = Date.now();
+    if (bgmFadeTimer) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+    bgmFadeTimer = setInterval(function () {
+      var k = Math.min(1, (Date.now() - t0) / ms);
+      el.volume = Math.max(0, Math.min(1, start + (target - start) * k));
+      if (k >= 1) {
+        clearInterval(bgmFadeTimer);
+        bgmFadeTimer = null;
+        if (done) done();
+      }
+    }, 40);
+  }
+
+  function switchTrack(file) {
+    pendingTrack = file;
+    fadeBgmVolume(0, 240, function () {
+      if (pendingTrack !== file || !bgmEl) return;
+      pendingTrack = null;
+      bgmEl.src = file;
+      bgmEl.dataset.track = file;
+      bgmEl.volume = 0;
+      var p = bgmEl.play();
+      if (p && p.catch) p.catch(function () {});
+      fadeBgmVolume(BGM_VOL, 700);
+    });
+  }
+
   function startMusic() {
     if (state.muted) return;
     var el = getBgm();
     var track = bgmTrack();
     if (el.dataset.track !== track.file) {
-      el.src = track.file;
-      el.dataset.track = track.file;
+      if (el.paused) {
+        el.src = track.file;
+        el.dataset.track = track.file;
+        el.volume = 0;
+        var p = el.play();
+        if (p && p.catch) p.catch(function () {});
+        fadeBgmVolume(BGM_VOL, 700);
+      } else {
+        switchTrack(track.file);
+      }
+    } else if (el.paused) {
+      el.volume = 0;
+      var p2 = el.play();
+      if (p2 && p2.catch) p2.catch(function () {});
+      fadeBgmVolume(BGM_VOL, 700);
+    } else {
+      fadeBgmVolume(BGM_VOL, 400);
     }
-    var p = el.play();
-    if (p && p.catch) p.catch(function () {});
   }
+
   function stopMusic() {
-    if (bgmEl) bgmEl.pause();
+    if (!bgmEl) return;
+    fadeBgmVolume(0, 220, function () {
+      if (state.muted && bgmEl) bgmEl.pause();
+    });
   }
 
   function chime() {
