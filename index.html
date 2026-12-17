@@ -296,6 +296,19 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 .pet-btn svg .eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
 @keyframes blink{0%,45%,49%,100%{transform:scaleY(1)}47%{transform:scaleY(.08)}}
 
+.who{font-size:11px;letter-spacing:.04em;color:var(--muted);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.login-card{padding-top:30px}
+.login-text{margin:0 0 14px;font-size:13px;line-height:1.9;letter-spacing:.04em;color:var(--text)}
+.login-text.small{font-size:11px;color:var(--muted)}
+.login-input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--door-line);background:rgba(255,255,255,.06);color:var(--text);font-family:inherit;font-size:14px;letter-spacing:.03em;outline:none;text-align:center}
+.login-input::placeholder{color:var(--muted)}
+.login-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.login-btn{margin-top:14px;width:100%;padding:12px 14px;font-size:14px}
+.login-msg{min-height:18px;margin:10px 0 0;font-size:12px;letter-spacing:.03em;color:var(--accent)}
+.login-msg.err{color:#ff9a9a}
+.login-privacy{margin:18px 0 0;font-size:10px;letter-spacing:.06em;color:var(--muted)}
+
 .globe{position:relative;width:112px;height:134px;margin:0 auto 4px}
 .globe-glass{position:relative;width:112px;height:112px;border-radius:50%;overflow:hidden;
   background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.4),rgba(255,255,255,.08) 42%,rgba(255,255,255,.02) 68%);
@@ -341,8 +354,12 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   <!-- ========== 选择页 ========== -->
   <section class="view" id="landing">
-    <div class="topbar" style="justify-content:flex-end">
-      <button class="ghost musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
+    <div class="topbar">
+      <span class="who" id="whoLanding"></span>
+      <span class="topbar-right">
+        <button class="ghost" id="logoutBtn" type="button" hidden>退出</button>
+        <button class="ghost musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
+      </span>
     </div>
     <div class="globe" aria-hidden="true">
       <div class="globe-glass">
@@ -377,6 +394,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   <section class="view" id="calendarView" hidden>
     <div class="topbar">
       <button class="ghost" id="backBtn" type="button">← 换一个</button>
+      <span class="who" id="whoCal"></span>
       <button class="ghost musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
     </div>
 
@@ -415,6 +433,32 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   </div>
 </div>
 
+<div class="modal" id="loginModal" hidden>
+  <div class="card login-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <button class="close" id="loginClose" type="button" aria-label="关闭">×</button>
+    <p class="date" id="loginTitle">邮箱登录</p>
+    <div class="divider"></div>
+
+    <div id="loginStep1">
+      <p class="login-text">输入邮箱，我们会发一封登录邮件给你。<br>点开邮件里的链接，就登录好了。</p>
+      <input class="login-input" id="loginEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+      <button class="gift-btn login-btn" id="loginSend" type="button">发送登录邮件</button>
+      <p class="login-msg" id="loginMsg"></p>
+    </div>
+
+    <div id="loginStep2" hidden>
+      <p class="login-text" id="loginSentText">登录邮件已发送</p>
+      <p class="login-text small">去收件箱（也看看垃圾邮件）点里面的链接，页面会自动登录。</p>
+      <button class="gift-btn login-btn" id="loginResend" type="button">重新发送</button>
+      <p class="login-msg" id="loginMsg2"></p>
+    </div>
+
+    <p class="login-privacy">邮箱只用于登录和圣诞祝福，不会公开。</p>
+  </div>
+</div>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
 <script>
 (function () {
   "use strict";
@@ -592,6 +636,121 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
   /* ============================================================
+     邮箱登录（Supabase Auth · 登录链接）
+     ============================================================ */
+  var AUTH_CFG = window.XMAS_CONFIG || {};
+  var sb = null;
+  var currentUser = null;
+  var pendingStart = false;
+  var profileTimer = null;
+
+  function initAuth() {
+    if (!window.supabase || !AUTH_CFG.supabaseUrl || !AUTH_CFG.supabaseKey) return null;
+    try {
+      return window.supabase.createClient(AUTH_CFG.supabaseUrl, AUTH_CFG.supabaseKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+    } catch (e) { return null; }
+  }
+
+  function updateWho() {
+    var email = currentUser && currentUser.email ? currentUser.email : "";
+    var ids = ["whoLanding", "whoCal"];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (!el) continue;
+      el.textContent = email ? "✓ " + email : "";
+      el.title = email;
+    }
+    var lo = document.getElementById("logoutBtn");
+    if (lo) lo.hidden = !email;
+  }
+
+  function syncProfile() {
+    if (!sb || !currentUser) return;
+    if (profileTimer) clearTimeout(profileTimer);
+    profileTimer = setTimeout(function () {
+      var p = sb.auth.updateUser({ data: { theme: state.theme, relation: state.relation } });
+      if (p && p.catch) p.catch(function () {});
+    }, 600);
+  }
+
+  var loginModal = document.getElementById("loginModal");
+
+  function setLoginMsg(text, isErr) {
+    var m = document.getElementById("loginMsg");
+    if (!m) return;
+    m.textContent = text || "";
+    m.classList.toggle("err", !!isErr);
+  }
+  function resetLoginSteps() {
+    var s1 = document.getElementById("loginStep1");
+    var s2 = document.getElementById("loginStep2");
+    if (s1) s1.hidden = false;
+    if (s2) s2.hidden = true;
+    var i = document.getElementById("loginEmail");
+    if (i) i.value = "";
+    setLoginMsg("");
+  }
+  function openLogin() {
+    if (!loginModal) return;
+    resetLoginSteps();
+    loginModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    setTimeout(function () {
+      var i = document.getElementById("loginEmail");
+      if (i) i.focus();
+    }, 120);
+  }
+  function closeLogin() {
+    if (!loginModal) return;
+    loginModal.hidden = true;
+    document.body.style.overflow = "";
+  }
+  function sendLoginEmail() {
+    var input = document.getElementById("loginEmail");
+    var email = input ? input.value.trim() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLoginMsg("请输入正确的邮箱地址", true);
+      return;
+    }
+    if (!sb) {
+      setLoginMsg("登录服务暂时不可用，请稍后再试", true);
+      return;
+    }
+    setLoginMsg("发送中…");
+    var redirectTo = location.origin + location.pathname;
+    sb.auth.signInWithOtp({
+      email: email,
+      options: { emailRedirectTo: redirectTo, shouldCreateUser: true }
+    }).then(function (res) {
+      if (res && res.error) {
+        setLoginMsg(res.error.message || "发送失败，请稍后再试", true);
+        return;
+      }
+      var s1 = document.getElementById("loginStep1");
+      var s2 = document.getElementById("loginStep2");
+      var t = document.getElementById("loginSentText");
+      if (t) t.textContent = "登录邮件已发送到 " + email;
+      if (s1) s1.hidden = true;
+      if (s2) s2.hidden = false;
+    }).catch(function () {
+      setLoginMsg("发送失败，请稍后再试", true);
+    });
+  }
+  function resumeIfPending() {
+    var flag = false;
+    try { flag = localStorage.getItem("xmas-pending-start") === "1"; } catch (e) {}
+    if (currentUser && (pendingStart || flag)) {
+      pendingStart = false;
+      try { localStorage.removeItem("xmas-pending-start"); } catch (e) {}
+      if (loginModal) loginModal.hidden = true;
+      document.body.style.overflow = "";
+      beginCalendar();
+    }
+  }
+
+  /* ============================================================
      日期逻辑
      ============================================================ */
   function isPastXmas() { return new Date() >= XMAS; }
@@ -631,6 +790,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
         syncOptionStates();
         updateNowPlaying();
         if (!state.muted) startMusic();
+        syncProfile();
       });
       themeBox.appendChild(b);
     });
@@ -650,6 +810,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
         syncOptionStates();
         updateNowPlaying();
         if (!state.muted) startMusic();
+        syncProfile();
       });
       relBox.appendChild(b);
     });
@@ -1304,7 +1465,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     updateMusicButton();
   }
 
-  document.getElementById("startBtn").addEventListener("click", function () {
+  function beginCalendar() {
     ensureAudio();
     if (audio.ctx) {
       audio.ctx.resume && audio.ctx.resume();
@@ -1312,7 +1473,71 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     if (!state.muted) startMusic();
     updateMusicButton();
     showCalendar();
+  }
+
+  /* 初始化登录态 */
+  sb = initAuth();
+  if (sb) {
+    updateWho();
+    sb.auth.getSession().then(function (res) {
+      if (res && res.data && res.data.session) {
+        currentUser = res.data.session.user;
+        updateWho();
+        syncProfile();
+        resumeIfPending();
+      }
+    }).catch(function () {});
+    sb.auth.onAuthStateChange(function (event, session) {
+      currentUser = session ? session.user : null;
+      updateWho();
+      if (currentUser) {
+        syncProfile();
+        resumeIfPending();
+      }
+    });
+  }
+
+  document.getElementById("startBtn").addEventListener("click", function () {
+    if (sb && !currentUser) {
+      sb.auth.getSession().then(function (res) {
+        var sess = res && res.data && res.data.session;
+        if (sess && sess.user) {
+          currentUser = sess.user;
+          updateWho();
+          beginCalendar();
+        } else {
+          pendingStart = true;
+          try { localStorage.setItem("xmas-pending-start", "1"); } catch (e) {}
+          openLogin();
+        }
+      }).catch(function () {
+        pendingStart = true;
+        try { localStorage.setItem("xmas-pending-start", "1"); } catch (e) {}
+        openLogin();
+      });
+      return;
+    }
+    beginCalendar();
   });
+
+  /* 登录弹窗事件 */
+  (function bindLogin() {
+    var lm = document.getElementById("loginModal");
+    if (!lm) return;
+    document.getElementById("loginClose").addEventListener("click", closeLogin);
+    document.getElementById("loginSend").addEventListener("click", sendLoginEmail);
+    document.getElementById("loginResend").addEventListener("click", sendLoginEmail);
+    document.getElementById("loginEmail").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") sendLoginEmail();
+    });
+    lm.addEventListener("click", function (e) { if (e.target === lm) closeLogin(); });
+    var lo = document.getElementById("logoutBtn");
+    if (lo) lo.addEventListener("click", function () {
+      if (sb) sb.auth.signOut();
+      currentUser = null;
+      updateWho();
+    });
+  })();
 
   document.getElementById("backBtn").addEventListener("click", showLanding);
 
@@ -1346,7 +1571,9 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   document.getElementById("giftClose").addEventListener("click", closeGift);
   giftModal.addEventListener("click", function (e) { if (e.target === giftModal) closeGift(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeGift(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeGift(); closeLogin(); }
+  });
   document.getElementById("rerollBtn").addEventListener("click", rollGift);
 
   resize();
