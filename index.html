@@ -161,6 +161,10 @@ html[data-theme="warm"] .opt-sub{color:rgba(58,36,21,.55)}
   60%{transform:translateX(-3px)}80%{transform:translateX(3px)}
 }
 .foot{text-align:center;margin:30px 0 0;font-size:11px;letter-spacing:.26em;color:var(--muted)}
+.hint{text-align:center;margin:10px 0 0;font-size:11px;letter-spacing:.16em;color:var(--muted);animation:hintPulse 2.4s ease-in-out infinite}
+@keyframes hintPulse{0%,100%{opacity:.55}50%{opacity:1}}
+.credit{text-align:center;margin:20px 0 0;font-size:10px;letter-spacing:.03em;line-height:1.9;color:var(--muted)}
+.credit a{color:var(--accent);text-underline-offset:2px}
 html[data-theme="warm"] .foot, html[data-theme="warm"] .eyebrow{opacity:.9}
 
 /* ============ 礼物弹窗 ============ */
@@ -336,6 +340,9 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   <!-- ========== 选择页 ========== -->
   <section class="view" id="landing">
+    <div class="topbar" style="justify-content:flex-end">
+      <button class="ghost musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
+    </div>
     <div class="globe" aria-hidden="true">
       <div class="globe-glass">
         <div class="globe-tree">🎄</div>
@@ -348,6 +355,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     <h1 style="text-align:center">圣诞倒数日历</h1>
     <p class="sub">选一个场景，再选一种搭配</p>
     <div class="lights" id="lights" aria-hidden="true"></div>
+    <p class="hint" id="musicHint">♪ 点一下页面，音乐响起来</p>
 
     <div class="picker">
       <div class="picker-title"><span class="step">01</span><span>场景</span></div>
@@ -367,7 +375,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   <section class="view" id="calendarView" hidden>
     <div class="topbar">
       <button class="ghost" id="backBtn" type="button">← 换一个</button>
-      <button class="ghost" id="musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
+      <button class="ghost musicBtn" type="button" aria-pressed="true">♪ 音乐 开</button>
     </div>
 
     <header class="hero">
@@ -387,6 +395,8 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     <section class="calendar" id="calendar" aria-label="十二月日历"></section>
     <p class="foot">点一扇门，拆一件礼物</p>
   </section>
+
+  <p class="credit">音乐：Kevin MacLeod · Jingle Bells / We Wish You a Merry Christmas / Deck the Halls / Silent Night · incompetech.com · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · 已裁切循环</p>
 </main>
 
 <div class="modal" id="giftModal" hidden>
@@ -616,7 +626,7 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
         applyTheme();
         saveState();
         syncOptionStates();
-        if (audio.playing) audio.theme = key;
+        if (!state.muted) startMusic();
       });
       themeBox.appendChild(b);
     });
@@ -662,7 +672,6 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     updateMusicButton();
   }
   function showLanding() {
-    stopMusic();
     calendarView.hidden = true;
     landing.hidden = false;
     window.scrollTo(0, 0);
@@ -1091,26 +1100,45 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
     audio.nextLoopAt = t;
   }
 
-  function startMusic() {
-    if (!ensureAudio()) return;
-    if (audio.timer === null) {
-      audio.timer = setInterval(function () {
-        if (audio.playing && audio.ctx && audio.ctx.currentTime > audio.nextLoopAt - 0.3) scheduleLoop();
-      }, 120);
-    }
-    audio.ctx.resume && audio.ctx.resume();
-    audio.theme = state.theme;
-    audio.playing = true;
-    audio.master.gain.cancelScheduledValues(audio.ctx.currentTime);
-    audio.master.gain.setTargetAtTime(state.muted ? 0 : 0.5, audio.ctx.currentTime, 0.4);
-    if (audio.nextLoopAt <= audio.ctx.currentTime + 0.2) scheduleLoop();
-  }
+  /* ============================================================
+     BGM：真实圣诞音乐（Kevin MacLeod，CC BY 4.0）
+     ============================================================ */
+  var BGM_TRACKS = {
+    red: "audio/jingle.mp3",
+    gold: "audio/wewish.mp3",
+    warm: "audio/deck.mp3",
+    blue: "audio/silent.mp3"
+  };
+  var bgmEl = null;
 
-  function stopMusic() {
-    audio.playing = false;
-    if (audio.ctx && audio.master) {
-      audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.25);
+  function getBgm() {
+    if (!bgmEl) {
+      bgmEl = new Audio();
+      bgmEl.loop = true;
+      bgmEl.preload = "auto";
+      bgmEl.volume = 0.55;
+      bgmEl.addEventListener("playing", function () {
+        updateMusicButton();
+      });
     }
+    return bgmEl;
+  }
+  function bgmTrack() {
+    return BGM_TRACKS[state.theme] || BGM_TRACKS.red;
+  }
+  function startMusic() {
+    if (state.muted) return;
+    var el = getBgm();
+    var src = bgmTrack();
+    if (el.dataset.src !== src) {
+      el.src = src;
+      el.dataset.src = src;
+    }
+    var p = el.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+  function stopMusic() {
+    if (bgmEl) bgmEl.pause();
   }
 
   function chime() {
@@ -1122,10 +1150,13 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
   }
 
   function updateMusicButton() {
-    var btn = document.getElementById("musicBtn");
-    if (!btn) return;
-    btn.textContent = state.muted ? "♪ 音乐 关" : "♪ 音乐 开";
-    btn.setAttribute("aria-pressed", state.muted ? "false" : "true");
+    var btns = document.querySelectorAll(".musicBtn");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].textContent = state.muted ? "♪ 音乐 关" : "♪ 音乐 开";
+      btns[i].setAttribute("aria-pressed", state.muted ? "false" : "true");
+    }
+    var hint = document.getElementById("musicHint");
+    if (hint) hint.hidden = state.muted || (bgmEl && !bgmEl.paused);
   }
 
   /* ============================================================
@@ -1206,13 +1237,32 @@ h1{background:linear-gradient(100deg,var(--accent-2) 0%,var(--accent) 24%,var(--
 
   document.getElementById("backBtn").addEventListener("click", showLanding);
 
-  document.getElementById("musicBtn").addEventListener("click", function () {
-    state.muted = !state.muted;
-    saveState();
-    if (state.muted) stopMusic();
-    else startMusic();
-    updateMusicButton();
+  Array.prototype.forEach.call(document.querySelectorAll(".musicBtn"), function (btn) {
+    btn.addEventListener("click", function () {
+      var playing = bgmEl && !bgmEl.paused;
+      if (!playing && !state.muted) {
+        startMusic();
+      } else {
+        state.muted = !state.muted;
+        saveState();
+        if (state.muted) stopMusic();
+        else startMusic();
+      }
+      updateMusicButton();
+    });
   });
+
+  function unlockMusic(e) {
+    if (e && e.target && e.target.closest && e.target.closest(".musicBtn")) return;
+    if (!state.muted) startMusic();
+    ensureAudio();
+    if (audio.ctx) audio.ctx.resume && audio.ctx.resume();
+  }
+  document.addEventListener("pointerdown", unlockMusic);
+  document.addEventListener("keydown", unlockMusic);
+
+  if (!state.muted) startMusic();
+  updateMusicButton();
 
   document.getElementById("giftClose").addEventListener("click", closeGift);
   giftModal.addEventListener("click", function (e) { if (e.target === giftModal) closeGift(); });
